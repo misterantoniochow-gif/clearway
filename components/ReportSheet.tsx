@@ -7,6 +7,7 @@ import type { Mode } from "@/lib/ors";
 
 type Props = {
   mode: Mode;
+  demo?: boolean;
   onSubmit: (input: { type: HazardType; note: string; photo?: string }) => Promise<void>;
   onCancel: () => void;
 };
@@ -47,7 +48,7 @@ function orderedTypes(mode: Mode): HazardType[] {
   );
 }
 
-export default function ReportSheet({ mode, onSubmit, onCancel }: Props) {
+export default function ReportSheet({ mode, demo = false, onSubmit, onCancel }: Props) {
   const [type, setType] = useState<HazardType | null>(null);
   const [note, setNote] = useState("");
   const [photo, setPhoto] = useState<string | undefined>();
@@ -117,7 +118,7 @@ export default function ReportSheet({ mode, onSubmit, onCancel }: Props) {
         />
       </label>
 
-      <label className="report-field photo-field">
+      {!demo && <label className="report-field photo-field">
         <span>Photo (optional)</span>
         <input
           type="file"
@@ -135,7 +136,7 @@ export default function ReportSheet({ mode, onSubmit, onCancel }: Props) {
         />
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {photo && <img src={photo} alt="Your photo" className="photo-preview" />}
-      </label>
+      </label>}
 
       {error && (
         <p className="error" role="alert">
@@ -148,7 +149,7 @@ export default function ReportSheet({ mode, onSubmit, onCancel }: Props) {
           Cancel
         </button>
         <button type="submit" className="btn-primary" disabled={busy}>
-          {busy ? "Posting…" : "Post report"}
+          {busy ? "Posting…" : demo ? "Add test report" : "Post report"}
         </button>
       </div>
     </form>

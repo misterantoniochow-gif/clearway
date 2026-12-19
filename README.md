@@ -2,6 +2,8 @@
 
 Winter routes for drivers, walkers and wheelchair users. Built for Hackstead: Winterfest (theme: Winter Emergency Services).
 
+[Try the Hackstead demo](https://misterantoniochow-gif.github.io/clearway/). The demo opens with a simulated Chicago winter storm. Switch between drive, walk and wheelchair modes, compare sample detours, and drop a test hazard. Reports in the demo are local to the page. For live address search and routing, run the server app with an OpenRouteService key.
+
 When it snows, the fastest route isn't always the safe one. Bridges ice over first, sidewalks go unshoveled, and plows bury the curb ramps wheelchair users depend on. ClearWay finds a route around those hazards for the way you're actually traveling.
 
 ## Features

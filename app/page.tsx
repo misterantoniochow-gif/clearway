@@ -8,6 +8,7 @@ import ReportSheet from "@/components/ReportSheet";
 import RouteCard from "@/components/RouteCard";
 import SearchField from "@/components/SearchField";
 import Snowfall from "@/components/Snowfall";
+import { DEMO_END, DEMO_START, HOSTED_DEMO, clearDemoConditions, demoRoute } from "@/lib/demo";
 import { bboxOf, distance, inBBox, type LngLat } from "@/lib/geo";
 import { HAZARDS, affects, avoidGeometry, hazardsOnRoute, type Hazard, type HazardType } from "@/lib/hazards";
 import { ICE_LABEL, type Conditions } from "@/lib/ice";
@@ -33,6 +34,10 @@ type RouteState = {
 type Bounds = [number, number, number, number];
 
 async function requestRoute(mode: Mode, start: Place, end: Place, avoid?: object, signal?: AbortSignal): Promise<RouteResult> {
+  if (HOSTED_DEMO) {
+    signal?.throwIfAborted();
+    return demoRoute(mode, start, Boolean(avoid));
+  }
   const res = await fetch("/api/route", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -45,15 +50,15 @@ async function requestRoute(mode: Mode, start: Place, end: Place, avoid?: object
 }
 
 export default function Home() {
-  const [start, setStart] = useState<Place | null>(null);
-  const [end, setEnd] = useState<Place | null>(null);
+  const [start, setStart] = useState<Place | null>(HOSTED_DEMO ? DEMO_START : null);
+  const [end, setEnd] = useState<Place | null>(HOSTED_DEMO ? DEMO_END : null);
   const [mode, setMode] = useState<Mode>("drive");
   const [center, setCenter] = useState({ lat: DEFAULT_CENTER[0], lng: DEFAULT_CENTER[1] });
   const [bounds, setBounds] = useState<Bounds | null>(null);
 
   const [reports, setReports] = useState<Hazard[]>([]);
   const [simHazards, setSimHazards] = useState<Hazard[]>([]);
-  const [storm, setStorm] = useState(false);
+  const [storm, setStorm] = useState(HOSTED_DEMO);
 
   const [live, setLive] = useState<Conditions | null>(null);
   const [liveLoading, setLiveLoading] = useState(false);
@@ -77,7 +82,9 @@ export default function Home() {
   const seededFor = useRef<string | null>(null);
   const lastWeatherAt = useRef<{ lat: number; lng: number } | null>(null);
 
-  const conditions = storm ? simulatedConditions() : live;
+  const conditions = HOSTED_DEMO
+    ? (storm ? simulatedConditions(null) : clearDemoConditions())
+    : (storm ? simulatedConditions() : live);
   const iceLevel = conditions?.ice.level ?? "low";
   const hazards = useMemo(() => [...reports, ...simHazards], [reports, simHazards]);
 
@@ -110,18 +117,20 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
+    if (HOSTED_DEMO) return;
     const t = window.setTimeout(() => loadReports(bounds), 400);
     return () => window.clearTimeout(t);
   }, [bounds, loadReports]);
 
   useEffect(() => {
+    if (HOSTED_DEMO) return;
     const t = window.setInterval(() => loadReports(bounds), 45_000);
     return () => window.clearInterval(t);
   }, [bounds, loadReports]);
 
   // ---------- Live weather and alerts ----------
   useEffect(() => {
-    if (storm) return;
+    if (HOSTED_DEMO || storm) return;
     const last = lastWeatherAt.current;
     if (last && distance([last.lng, last.lat], [center.lng, center.lat]) < 3000 && live) return;
     const controller = new AbortController();
@@ -233,7 +242,8 @@ export default function Home() {
     setStorm(next);
     seededFor.current = null;
     if (!next) setSimHazards([]);
-    say(next ? "Storm demo on. Simulated hazards and weather are labeled." : "Storm demo off. Showing live conditions.");
+    if (next) say("Storm demo on. Simulated hazards and weather are labeled.");
+    else say(HOSTED_DEMO ? "Showing the clear-weather sample." : "Storm demo off. Showing live conditions.");
   }
 
   // ---------- Map clicks ----------
@@ -242,6 +252,7 @@ export default function Home() {
       setDraft([lng, lat]);
       return;
     }
+    if (HOSTED_DEMO) return;
     const target = !startRef.current ? "start" : "end";
     const set = target === "start" ? setStart : setEnd;
     const fallback: Place = { label: `Dropped pin (${lat.toFixed(4)}, ${lng.toFixed(4)})`, lat, lng };
@@ -264,6 +275,25 @@ export default function Home() {
   // ---------- Report actions ----------
   async function postReport(input: { type: HazardType; note: string; photo?: string }) {
     if (!draft) throw new Error("Tap the map where the hazard is.");
+    if (HOSTED_DEMO) {
+      const now = Date.now();
+      const report: Hazard = {
+        id: crypto.randomUUID(),
+        type: input.type,
+        lng: draft[0],
+        lat: draft[1],
+        note: input.note || undefined,
+        hasPhoto: false,
+        createdAt: now,
+        expiresAt: now + HAZARDS[input.type].ttlHours * 3600_000,
+        confirms: 0,
+      };
+      setReports((prev) => [...prev, report]);
+      setReporting(false);
+      setDraft(null);
+      say(`${HAZARDS[input.type].label} added to this demo.`);
+      return;
+    }
     const res = await fetch("/api/reports", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -279,6 +309,13 @@ export default function Home() {
 
   const handleHazardAction = useCallback(
     async (id: string, action: "confirm" | "clear") => {
+      if (HOSTED_DEMO) {
+        setReports((prev) => action === "clear"
+          ? prev.filter((report) => report.id !== id)
+          : prev.map((report) => report.id === id ? { ...report, confirms: report.confirms + 1 } : report));
+        say(action === "clear" ? "Test hazard cleared." : "Test hazard confirmed.");
+        return;
+      }
       try {
         const res = await fetch(`/api/reports/${encodeURIComponent(id)}`, {
           method: "POST",
@@ -367,6 +404,7 @@ export default function Home() {
       {reporting && draft && (
         <ReportSheet
           mode={mode}
+          demo={HOSTED_DEMO}
           onSubmit={postReport}
           onCancel={() => {
             setReporting(false);
@@ -379,7 +417,9 @@ export default function Home() {
         <div className="sign">
           <header className="brand">
             <h1>ClearWay</h1>
-            <p>Winter routes for drivers, walkers and wheelchair users.</p>
+            <p>{HOSTED_DEMO
+              ? "Hackstead demo · Simulated Chicago routes, hazards and weather."
+              : "Winter routes for drivers, walkers and wheelchair users."}</p>
             <button
               type="button"
               className="collapse-btn"
@@ -407,6 +447,7 @@ export default function Home() {
               pinLetter="A"
               value={start}
               near={center}
+              readOnly={HOSTED_DEMO}
               placeholder="Search an address or place"
               onSelect={setStart}
               onError={showError}
@@ -430,6 +471,7 @@ export default function Home() {
               pinLetter="B"
               value={end}
               near={center}
+              readOnly={HOSTED_DEMO}
               placeholder="Search an address or place"
               onSelect={setEnd}
               onError={showError}
@@ -466,10 +508,13 @@ export default function Home() {
                 {routeError}
               </p>
             ) : routing && !route ? (
-              <p className="card hint">Finding a safe {MODE_LABEL[mode].toLowerCase()} route…</p>
+              <p className="card hint">{HOSTED_DEMO
+                ? `Preparing the ${MODE_LABEL[mode].toLowerCase()} sample…`
+                : `Finding a safe ${MODE_LABEL[mode].toLowerCase()} route…`}</p>
             ) : route ? (
               <RouteCard
                 mode={mode}
+                simulated={HOSTED_DEMO}
                 safe={route.safe}
                 fast={route.fast}
                 avoided={route.avoided}
@@ -479,11 +524,13 @@ export default function Home() {
                 iceLevel={iceLevel}
               />
             ) : (
-              <p className="card hint">Click the map to set {nextClick}, or search above.</p>
+              <p className="card hint">{HOSTED_DEMO ? "Loading the sample route…" : `Click the map to set ${nextClick}, or search above.`}</p>
             )}
           </div>
           {route && <ConditionsCard conditions={conditions} loading={liveLoading} error={liveError} />}
-          {route && <p className="hint small">Click the map to set {nextClick}.</p>}
+          {route && <p className="hint small">{HOSTED_DEMO
+            ? "Switch travel modes or place a test hazard to compare the sample routes."
+            : `Click the map to set ${nextClick}.`}</p>}
         </div>
       </section>
 

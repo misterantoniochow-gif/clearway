@@ -9,11 +9,12 @@ type Props = {
   value: Place | null;
   near: { lat: number; lng: number };
   placeholder: string;
+  readOnly?: boolean;
   onSelect: (place: Place | null) => void;
   onError: (message: string) => void;
 };
 
-export default function SearchField({ label, pinLetter, value, near, placeholder, onSelect, onError }: Props) {
+export default function SearchField({ label, pinLetter, value, near, placeholder, readOnly = false, onSelect, onError }: Props) {
   const id = useId();
   const listId = `${id}-list`;
   const [text, setText] = useState(value?.label ?? "");
@@ -33,7 +34,7 @@ export default function SearchField({ label, pinLetter, value, near, placeholder
 
   // Debounced address search
   useEffect(() => {
-    if (!typedRef.current) return;
+    if (readOnly || !typedRef.current) return;
     const q = text.trim();
     if (q.length < 3) {
       setResults([]);
@@ -62,7 +63,7 @@ export default function SearchField({ label, pinLetter, value, near, placeholder
       clearTimeout(timer);
       controller.abort();
     };
-  }, [text, onError]);
+  }, [text, onError, readOnly]);
 
   function choose(place: Place) {
     onSelect(place);
@@ -105,6 +106,7 @@ export default function SearchField({ label, pinLetter, value, near, placeholder
           autoComplete="off"
           placeholder={placeholder}
           value={text}
+          readOnly={readOnly}
           onChange={(e) => {
             typedRef.current = true;
             setText(e.target.value);
@@ -113,7 +115,7 @@ export default function SearchField({ label, pinLetter, value, near, placeholder
           onBlur={() => setTimeout(() => setOpen(false), 150)}
           onFocus={() => results.length > 0 && typedRef.current && setOpen(true)}
         />
-        {text && (
+        {text && !readOnly && (
           <button
             type="button"
             className="clear"

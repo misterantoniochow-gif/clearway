@@ -5,6 +5,7 @@ import { MODE_LABEL, formatDistance, formatDuration, type Mode, type RouteResult
 
 type Props = {
   mode: Mode;
+  simulated?: boolean;
   safe: RouteResult;
   fast: RouteResult | null; // set when ClearWay detoured around hazards
   avoided: Hazard[];
@@ -18,12 +19,12 @@ function uniqueTypes(list: Hazard[]) {
   return [...new Set(list.map((h) => h.type))];
 }
 
-export default function RouteCard({ mode, safe, fast, avoided, remaining, detourFailed, bridges, iceLevel }: Props) {
+export default function RouteCard({ mode, simulated = false, safe, fast, avoided, remaining, detourFailed, bridges, iceLevel }: Props) {
   const extra = fast ? Math.round((safe.duration - fast.duration) / 60) : 0;
   const icy = iceLevel !== "low";
 
   return (
-    <section className="card route" aria-label="Your route">
+    <section className="card route" aria-label={simulated ? "Sample route" : "Your route"}>
       <div className="summary">
         <span className="time">{formatDuration(safe.duration)}</span>
         <span className="dist">
@@ -61,7 +62,7 @@ export default function RouteCard({ mode, safe, fast, avoided, remaining, detour
             <span>
               {detourFailed
                 ? `There's no way around ${remaining.length === 1 ? "this hazard" : `these ${remaining.length} hazards`}. Take extra care at:`
-                : "Still on your route, near your start or destination:"}
+                : simulated ? "Test hazards still on the sample route:" : "Still on your route, near your start or destination:"}
               <span className="types">
                 {uniqueTypes(remaining).map((t) => (
                   <span key={t} className={`type-chip hz-${t}`}>
@@ -106,7 +107,7 @@ export default function RouteCard({ mode, safe, fast, avoided, remaining, detour
                 <path d="M4 20h5v-5h5v-5h6" />
               </svg>
             </span>
-            <span>Avoids stairs and reported blocked curb ramps.</span>
+            <span>{simulated ? "Wheelchair mode flags blocked curb ramps and unshoveled sidewalks." : "Avoids stairs and reported blocked curb ramps."}</span>
           </li>
         )}
       </ul>

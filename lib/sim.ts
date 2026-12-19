@@ -8,7 +8,7 @@ import type { Hazard, HazardType } from "./hazards";
 import { HAZARDS } from "./hazards";
 import type { Mode } from "./ors";
 
-export function simulatedConditions(): Conditions {
+export function simulatedConditions(ends: string | null = new Date(Date.now() + 10 * 3600_000).toISOString()): Conditions {
   return {
     simulated: true,
     updatedAt: Date.now(),
@@ -35,7 +35,7 @@ export function simulatedConditions(): Conditions {
         event: "Winter Storm Warning",
         headline: "Winter Storm Warning until 6 AM: heavy snow, 6 to 10 inches, gusts to 35 mph",
         severity: "Severe",
-        ends: new Date(Date.now() + 10 * 3600_000).toISOString(),
+        ends,
         instruction:
           "Travel could be very difficult. If you must travel, keep an extra flashlight, food and water in your vehicle.",
         winter: true,
